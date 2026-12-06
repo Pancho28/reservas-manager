@@ -15,6 +15,10 @@
 - [ ] **Variables de Entorno en Producción:** Configurar `DATABASE_URL` (BD lógica `reservas_manager_db`), `REDIS_URL` / `REDIS_DB=0`, `GATEWAY_URL`, entrada de `MICROSERVICES` en `api-gateway-auth` (`*.railway.internal:4000`) y `NEXT_PUBLIC_APP_URL` en el Backend (`review-delayed.worker.ts`).
 - [ ] **Consumidor de Cola 24h (`review-dispatch:delayed`):** Añadir worker/scheduler que lea la cola diferida en Redis e invoque `ReviewDelayedWorker.process(job)` automáticamente en producción.
 
+## 📅 2026-12-06 — [COMPLETADO] `HealthService` unificado a `REDIS_URL` y Guía `paso_prod.md`
+- [x] **Soporte directo de `REDIS_URL` en HealthCheck:** Creado [`health.service.spec.ts`](apps/backend/src/modules/health/health.service.spec.ts) y actualizado [`health.service.ts`](apps/backend/src/modules/health/health.service.ts) (`createRedisClient` priorizando `REDIS_URL` con fallback a `REDIS_HOST`/`REDIS_PORT`, más `clearTimeout` limpio en `checkPostgres`; `24/24` suites, `142/142` tests + `tsc --noEmit` sin errores).
+- [x] **Guía [`paso_prod.md`](paso_prod.md):** Simplificada la configuración de Redis en Railway a una única variable `REDIS_URL` y ordenado el rol `reservas_app` antes del primer deploy del backend.
+
 ## 📅 2026-12-05 — [COMPLETADO] Ajustes Pre-Despliegue Railway (Fase 0: IPv6 Dual-Stack y Puerto Dinámico)
 - [x] **Escucha dual-stack (`::`) en Backend:** Actualizado [`apps/backend/src/main.ts`](apps/backend/src/main.ts) (`const host = process.env.HOST || '::'; await app.listen(port, host);`) para garantizar conectividad por red privada IPv6 (`*.railway.internal`) desde `api-gateway-auth`.
 - [x] **Puerto dinámico en Frontend:** Actualizado script `start` en [`apps/frontend/package.json`](apps/frontend/package.json) a `"next start -H 0.0.0.0"` para tomar automáticamente la variable `PORT` inyectada por Railway (`3000` por defecto en local).

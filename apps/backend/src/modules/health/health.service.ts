@@ -62,10 +62,11 @@ export class HealthService {
   }
 
   private async checkPostgres(): Promise<boolean> {
+    let timerId: NodeJS.Timeout | undefined;
     try {
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('PostgreSQL timeout tras 2000ms')), 2000)
-      );
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timerId = setTimeout(() => reject(new Error('PostgreSQL timeout tras 2000ms')), 2000);
+      });
 
       await Promise.race([
         this.prisma.$queryRawUnsafe('SELECT 1'),
@@ -79,23 +80,38 @@ export class HealthService {
         error instanceof Error ? error.stack : String(error)
       );
       return false;
+    } finally {
+      if (timerId) clearTimeout(timerId);
     }
+  }
+
+  private createRedisClient(): Redis {
+    const baseOptions = {
+      connectTimeout: 2000,
+      commandTimeout: 2000,
+      maxRetriesPerRequest: 0,
+      lazyConnect: true,
+      enableOfflineQueue: false,
+      retryStrategy: () => null,
+    };
+
+    const redisUrl = this.configService.get<string>('REDIS_URL')?.trim();
+    if (redisUrl) {
+      return new Redis(redisUrl, baseOptions);
+    }
+
+    return new Redis({
+      host: this.configService.get<string>('REDIS_HOST', 'localhost'),
+      port: Number(this.configService.get<number>('REDIS_PORT', 6379)),
+      password: this.configService.get<string>('REDIS_PASSWORD') || undefined,
+      ...baseOptions,
+    });
   }
 
   private async checkRedis(): Promise<boolean> {
     let client: Redis | null = null;
     try {
-      client = new Redis({
-        host: this.configService.get<string>('REDIS_HOST', 'localhost'),
-        port: Number(this.configService.get<number>('REDIS_PORT', 6379)),
-        password: this.configService.get<string>('REDIS_PASSWORD') || undefined,
-        connectTimeout: 2000,
-        commandTimeout: 2000,
-        maxRetriesPerRequest: 0,
-        lazyConnect: true,
-        enableOfflineQueue: false,
-        retryStrategy: () => null, // Desactiva reintentos infinitos para responder de inmediato
-      });
+      client = this.createRedisClient();
 
       await client.connect();
       const pong = await client.ping();
