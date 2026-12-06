@@ -1,0 +1,10 @@
+{
+  "name": "ReservasManager Hostess",
+  "short_name": "Hostess",
+  "description": "Panel táctil en vivo de gestión de sala 2D y check-in para tablets.",
+  "start_url": "/hostess/sala",
+  "display": "standalone",
+  "orientation": "landscape-primary",
+  "background_color": "#161211",
+  "theme_color": "#2D6A4F"
+}

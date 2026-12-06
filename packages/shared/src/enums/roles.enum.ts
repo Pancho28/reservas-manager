@@ -1,0 +1,12 @@
+export enum SystemRoleEnum {
+  CUSTOMER = 'CUSTOMER',
+  STAFF = 'STAFF',
+  SUPERADMIN = 'SUPERADMIN',
+}
+
+export enum StaffRoleEnum {
+  RESTAURANT_ADMIN = 'RESTAURANT_ADMIN',
+  HOSTESS = 'HOSTESS',
+  WAITER = 'WAITER',
+  CASHIER = 'CASHIER',
+}

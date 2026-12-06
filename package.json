@@ -1,0 +1,34 @@
+{
+  "name": "reservas-manager",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.14.0",
+  "scripts": {
+    "build": "pnpm --filter \"./packages/*\" --filter \"./apps/*\" run build",
+    "dev": "pnpm --parallel run dev",
+    "dev:backend": "pnpm --filter @reservas/backend dev",
+    "dev:frontend": "pnpm --filter @reservas/frontend dev",
+    "build:shared": "pnpm --filter @reservas/shared build",
+    "db:up": "docker compose -f ../docker-compose.yml up -d",
+    "db:down": "docker compose -f ../docker-compose.yml down",
+    "db:generate": "prisma generate --schema=prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema=prisma/schema.prisma",
+    "db:seed": "ts-node --project apps/backend/tsconfig.json prisma/seed.ts",
+    "test": "pnpm --filter \"./packages/*\" --filter \"./apps/*\" test",
+    "test:backend": "pnpm --filter @reservas/backend test",
+    "test:frontend": "pnpm --filter @reservas/frontend test",
+    "test:shared": "pnpm --filter @reservas/shared test"
+  },
+  "prisma": {
+    "seed": "pnpm db:seed"
+  },
+  "devDependencies": {
+    "@types/node": "^22.7.5",
+    "prisma": "5.22.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.7.0"
+  },
+  "dependencies": {
+    "@prisma/client": "5.22.0"
+  }
+}

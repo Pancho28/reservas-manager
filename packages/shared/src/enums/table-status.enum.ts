@@ -1,0 +1,6 @@
+export enum TableStatusEnum {
+  AVAILABLE = 'AVAILABLE',
+  RESERVED = 'RESERVED',
+  OCCUPIED = 'OCCUPIED',
+  CLEANING = 'CLEANING',
+}

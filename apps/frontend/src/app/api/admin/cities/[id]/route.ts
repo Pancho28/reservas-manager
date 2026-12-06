@@ -1,0 +1,59 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getContextHeaders, getReservasGatewayUrl } from '@/lib/context-headers';
+import { ERROR_CODES, SLUG_ALREADY_EXISTS_MESSAGE } from '@reservas/shared';
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const body = await req.json();
+    const headers = getContextHeaders(req);
+    const isStatusOnly = Object.keys(body).length === 1 && typeof body.isActive === 'boolean';
+    const targetUrl = isStatusOnly
+      ? getReservasGatewayUrl(`/api/v1/cities/${params.id}/status`)
+      : getReservasGatewayUrl(`/api/v1/cities/${params.id}`);
+
+    const response = await fetch(targetUrl, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify(body),
+    });
+
+    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+
+    if (!response.ok) {
+      const isDuplicate = response.status === 409 || data.code === ERROR_CODES.SLUG_ALREADY_EXISTS;
+      if (isDuplicate) {
+        return NextResponse.json(
+          {
+            statusCode: 409,
+            code: ERROR_CODES.SLUG_ALREADY_EXISTS,
+            message:
+              typeof data.message === 'string' && data.message.trim()
+                ? data.message
+                : SLUG_ALREADY_EXISTS_MESSAGE,
+          },
+          { status: 409 }
+        );
+      }
+
+      return NextResponse.json(
+        {
+          statusCode: response.status,
+          message: (typeof data.message === 'string' && data.message) || 'Error al actualizar ciudad',
+        },
+        { status: response.status }
+      );
+    }
+
+    return NextResponse.json(data);
+  } catch (error) {
+    const err = error as Error;
+    return NextResponse.json(
+      { statusCode: 500, message: err.message || 'Error interno al actualizar ciudad' },
+      { status: 500 }
+    );
+  }
+}
+

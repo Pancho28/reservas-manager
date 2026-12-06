@@ -1,0 +1,229 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==============================================================================
+// ENUMS DE DOMINIO
+// ==============================================================================
+
+enum SystemRole {
+  CUSTOMER
+  STAFF
+  SUPERADMIN
+
+  @@map("system_role_enum")
+}
+
+enum StaffRole {
+  RESTAURANT_ADMIN
+  HOSTESS
+  WAITER
+  CASHIER
+
+  @@map("staff_role_enum")
+}
+
+enum TableStatus {
+  AVAILABLE
+  RESERVED
+  OCCUPIED
+  CLEANING
+
+  @@map("table_status_enum")
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  ATTENDED
+  CANCELLED
+  NO_SHOW
+
+  @@map("reservation_status_enum")
+}
+
+// ==============================================================================
+// MODELOS DE BASE DE DATOS
+// ==============================================================================
+
+model City {
+  id          String       @id @default(uuid()) @db.Uuid
+  name        String       @db.VarChar(100)
+  slug        String       @unique @db.VarChar(120)
+  country     String       @db.VarChar(100)
+  timezone    String       @default("America/Caracas") @db.VarChar(50)
+  isActive    Boolean      @default(true) @map("is_active")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  restaurants Restaurant[]
+
+  @@map("cities")
+}
+
+model User {
+  id               String            @id @db.Uuid // UUID asignado por el API Gateway
+  email            String            @unique @db.VarChar(255)
+  fullName         String            @map("full_name") @db.VarChar(150)
+  phone            String?           @db.VarChar(30)
+  systemRole       SystemRole        @default(CUSTOMER) @map("system_role")
+  isActive         Boolean           @default(true) @map("is_active")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  claimedGuests    Guest[]
+  staffAssignments RestaurantStaff[]
+  reservations     Reservation[]
+
+  @@map("users")
+}
+
+model Guest {
+  id           String        @id @default(uuid()) @db.Uuid
+  userId       String?       @map("user_id") @db.Uuid
+  fullName     String        @map("full_name") @db.VarChar(150)
+  email        String        @db.VarChar(255)
+  phone        String        @db.VarChar(30)
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  reservations Reservation[]
+
+  @@index([email], map: "idx_guests_email")
+  @@index([userId], map: "idx_guests_user_id")
+  @@map("guests")
+}
+
+model Restaurant {
+  id              String            @id @default(uuid()) @db.Uuid
+  cityId          String            @map("city_id") @db.Uuid
+  name            String            @db.VarChar(150)
+  slug            String            @unique @db.VarChar(180)
+  description     String?           @db.Text
+  address         String            @db.VarChar(255)
+  bannerUrl       String?           @map("banner_url") @db.VarChar(500)
+  maxPaxPerSlot   Int               @default(20) @map("max_pax_per_slot")
+  avgRating       Decimal           @default(0.00) @map("avg_rating") @db.Decimal(3, 2)
+  totalReviews    Int               @default(0) @map("total_reviews")
+  isActive        Boolean           @default(true) @map("is_active")
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  city            City              @relation(fields: [cityId], references: [id], onDelete: Restrict)
+  staff           RestaurantStaff[]
+  zones           RestaurantZone[]
+  tables          Table[]
+  operatingHours  OperatingHours[]
+  reservations    Reservation[]
+  reviews         Review[]
+
+  @@index([cityId], map: "idx_restaurants_city_id")
+  @@index([slug], map: "idx_restaurants_slug")
+  @@map("restaurants")
+}
+
+model RestaurantStaff {
+  id           String      @id @default(uuid()) @db.Uuid
+  restaurantId String      @map("restaurant_id") @db.Uuid
+  userId       String      @map("user_id") @db.Uuid
+  staffRole    StaffRole   @default(HOSTESS) @map("staff_role")
+  isActive     Boolean     @default(true) @map("is_active")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, userId], map: "uq_restaurant_user_staff")
+  @@index([userId, restaurantId], map: "idx_restaurant_staff_lookup")
+  @@map("restaurant_staff")
+}
+
+model RestaurantZone {
+  id           String     @id @default(uuid()) @db.Uuid
+  restaurantId String     @map("restaurant_id") @db.Uuid
+  name         String     @db.VarChar(100)
+  displayOrder Int        @default(0) @map("display_order")
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tables       Table[]
+
+  @@index([restaurantId, displayOrder], map: "idx_zones_restaurant")
+  @@map("restaurant_zones")
+}
+
+model Table {
+  id           String         @id @default(uuid()) @db.Uuid
+  restaurantId String         @map("restaurant_id") @db.Uuid
+  zoneId       String         @map("zone_id") @db.Uuid
+  identifier   String         @db.VarChar(50)
+  capacity     Int
+  gridX        Int            @default(0) @map("grid_x")
+  gridY        Int            @default(0) @map("grid_y")
+  status       TableStatus    @default(AVAILABLE)
+  isActive     Boolean        @default(true) @map("is_active")
+  restaurant   Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  zone         RestaurantZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  reservations Reservation[]
+
+  @@unique([restaurantId, identifier], map: "uq_table_identifier_per_restaurant")
+  @@index([restaurantId, zoneId], map: "idx_tables_restaurant_zone")
+  @@index([restaurantId, status], map: "idx_tables_status")
+  @@map("tables")
+}
+
+model OperatingHours {
+  id                  String     @id @default(uuid()) @db.Uuid
+  restaurantId        String     @map("restaurant_id") @db.Uuid
+  dayOfWeek           Int        @map("day_of_week") // 0 = Domingo, 1 = Lunes, ..., 6 = Sábado
+  shiftName           String     @map("shift_name") @db.VarChar(50)
+  openTime            String     @map("open_time") @db.VarChar(8) // HH:mm:ss
+  closeTime           String     @map("close_time") @db.VarChar(8) // HH:mm:ss
+  slotDurationMinutes Int        @default(90) @map("slot_duration_minutes")
+  isClosed            Boolean    @default(false) @map("is_closed")
+  restaurant          Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, dayOfWeek], map: "idx_operating_hours_restaurant")
+  @@map("operating_hours")
+}
+
+model Reservation {
+  id              String            @id @default(uuid()) @db.Uuid
+  restaurantId    String            @map("restaurant_id") @db.Uuid
+  tableId         String?           @map("table_id") @db.Uuid
+  userId          String?           @map("user_id") @db.Uuid
+  guestId         String?           @map("guest_id") @db.Uuid
+  reservationDate DateTime          @map("reservation_date") @db.Date
+  startTime       String            @map("start_time") @db.VarChar(8) // HH:mm:ss
+  partySize       Int               @map("party_size")
+  status          ReservationStatus @default(CONFIRMED)
+  manageToken     String            @unique @map("manage_token") @db.VarChar(64)
+  notes           String?           @db.Text
+  attendedAt      DateTime?         @map("attended_at") @db.Timestamptz
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+  restaurant      Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  table           Table?            @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  user            User?             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  guest           Guest?            @relation(fields: [guestId], references: [id], onDelete: Restrict)
+  review          Review?
+
+  @@index([restaurantId, reservationDate, startTime], map: "idx_reservations_pacing")
+  @@index([manageToken], map: "idx_reservations_manage_token")
+  @@index([userId], map: "idx_reservations_user_id")
+  @@map("reservations")
+}
+
+model Review {
+  id             String      @id @default(uuid()) @db.Uuid
+  reservationId  String      @unique @map("reservation_id") @db.Uuid
+  restaurantId   String      @map("restaurant_id") @db.Uuid
+  ratingFood     Int         @map("rating_food") // 1 a 5
+  ratingAmbiance Int         @map("rating_ambiance") // 1 a 5
+  ratingService  Int         @map("rating_service") // 1 a 5
+  overallScore   Decimal     @map("overall_score") @db.Decimal(3, 2)
+  comment        String?     @db.Text
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  reservation    Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  restaurant     Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, createdAt], map: "idx_reviews_restaurant")
+  @@map("reviews")
+}
