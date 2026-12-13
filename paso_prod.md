@@ -2,9 +2,19 @@
 
 Este documento detalla el despliegue completo del monorepo `reservas-manager` respetando la topología oficial de **2 Proyectos en Railway** (`ARCHITECTURE.md`), red privada Zero-Trust detrás de `api-gateway-auth` y aislamiento de credenciales en el PostgreSQL compartido (**Par 2**).
 
+### Estado de Avance
+- [x] **Fase 0:** Ajustes previos de compatibilidad Railway (IPv6 dual-stack y puerto dinámico)
+- [x] **Fase 1:** Subir el monorepo a GitHub (`main` y `dev`)
+- [x] **Fase 2:** Crear la base de datos lógica `reservas_manager_db` en PostgreSQL Par 2
+- [x] **Fase 3:** Crear usuario PostgreSQL de mínimo privilegio (`reservas_app`)
+- [x] **Fase 4:** Desplegar `reservas-backend` en Proyecto Railway 1 (Core)
+- [x] **Fase 5:** Registrar `"reservas"` en `api-gateway-auth` (Proyecto Railway 1)
+- [x] **Fase 6:** Desplegar `reservas-frontend` en Proyecto Railway 2 (Frontends)
+- [ ] **Fase 7:** Cierre cruzado de dominios (`ORIGIN` / verificación final)
+
 ---
 
-## Fase 0 — Ajustes Previos de Compatibilidad Railway *(Completada)*
+## ✅ Fase 0 — Ajustes Previos de Compatibilidad Railway *(Completada)*
 
 1. **Escucha Dual-Stack IPv6 en Backend (`apps/backend/src/main.ts`):**
    - Configurado `const host = process.env.HOST || '::'; await app.listen(port, host);` para aceptar tráfico privado sobre `*.railway.internal`.
@@ -13,7 +23,7 @@ Este documento detalla el despliegue completo del monorepo `reservas-manager` re
 
 ---
 
-## Fase 1 — Subir el Monorepo a GitHub (`main` y `dev`)
+## ✅ Fase 1 — Subir el Monorepo a GitHub (`main` y `dev`) *(Completada)*
 
 1. Crea un repositorio vacío en GitHub llamado **`reservas-manager`** (sin *README* ni *.gitignore*).
 2. Desde `saas/reservas-manager`, ejecuta:
@@ -42,7 +52,7 @@ git push -u origin dev
 
 ---
 
-## Fase 2 — Crear la Base de Datos Lógica en PostgreSQL Par 2 *(Completada)*
+## ✅ Fase 2 — Crear la Base de Datos Lógica en PostgreSQL Par 2 *(Completada)*
 
 Desde la consola Linux (`root`) del servicio PostgreSQL del **Par 2 Compartido** (en el **Proyecto Railway 1**):
 
@@ -56,7 +66,7 @@ psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE DATABASE reservas_manager_
 
 ---
 
-## Fase 3 — Crear Usuario PostgreSQL de Mínimo Privilegio (Exclusivo para `reservas_manager_db`)
+## ✅ Fase 3 — Crear Usuario PostgreSQL de Mínimo Privilegio (Exclusivo para `reservas_manager_db`) *(Completada)*
 
 Al crear el usuario **antes** de levantar el backend, todas las tablas, secuencias y `ENUM`s que genere `prisma migrate deploy` nacerán directamente como propiedad (`OWNER`) de `reservas_app`, sin necesidad de reasignar objetos después ni tocar la cuenta `postgres`:
 
@@ -86,7 +96,7 @@ psql "postgresql://reservas_app:TU_CLAVE_SEGURA_RESERVAS@localhost:5432/reservas
 
 ---
 
-## Fase 4 — Desplegar `reservas-backend` en **Proyecto Railway 1 (Core)**
+## ✅ Fase 4 — Desplegar `reservas-backend` en **Proyecto Railway 1 (Core)** *(Completada)*
 
 1. En el **Proyecto Railway 1**, haz clic en **`+ New` ➔ `GitHub Repo`** y selecciona `reservas-manager` (rama `main`).
 2. En **Settings**, renombra el servicio a **`reservas-backend`**.
@@ -134,7 +144,7 @@ psql "postgresql://reservas_app:TU_CLAVE_SEGURA_RESERVAS@localhost:5432/reservas
 
 ---
 
-## Fase 5 — Registrar `"reservas"` en `api-gateway-auth` (**Proyecto Railway 1**)
+## ✅ Fase 5 — Registrar `"reservas"` en `api-gateway-auth` (**Proyecto Railway 1**) *(Completada)*
 
 1. Abre **`api-gateway-auth` ➔ Variables** en el **Proyecto Railway 1**.
 2. Edita la variable JSON **`MICROSERVICES`** añadiendo el bloque `"reservas"` (conservando las entradas existentes):
@@ -159,7 +169,7 @@ psql "postgresql://reservas_app:TU_CLAVE_SEGURA_RESERVAS@localhost:5432/reservas
 
 ---
 
-## Fase 6 — Desplegar `reservas-frontend` en **Proyecto Railway 2 (Frontends)**
+## ✅ Fase 6 — Desplegar `reservas-frontend` en **Proyecto Railway 2 (Frontends)** *(Completada)*
 
 1. Entra al **Proyecto Railway 2** y haz clic en **`+ New` ➔ `GitHub Repo`** eligiendo **el mismo repositorio `reservas-manager`** (rama `main`).
 2. Renombra el servicio a **`reservas-frontend`**.
@@ -190,11 +200,12 @@ psql "postgresql://reservas_app:TU_CLAVE_SEGURA_RESERVAS@localhost:5432/reservas
 
 ---
 
-## Fase 7 — Cierre Cruzado de Dominios y Verificación Final
+## ⏳ Fase 7 — Cierre Cruzado de Dominios y Verificación Final *(Pendiente)*
 
-1. Con el dominio HTTPS público de `reservas-frontend` (sin `/` final), vuelve al **Proyecto Railway 1**:
-   - En **`reservas-backend` ➔ Variables**: actualiza `APP_URL` y `NEXT_PUBLIC_APP_URL` con `https://<DOMINIO_DE_RESERVAS_FRONTEND>`.
-   - En **`api-gateway-auth` ➔ Variables**: incluye `https://<DOMINIO_DE_RESERVAS_FRONTEND>` en `CORS_ALLOWED_ORIGINS`.
-2. Abre `https://<DOMINIO_DE_RESERVAS_FRONTEND>` en el navegador y comprueba:
-   - Carga del catálogo público vía Gateway (`GET /reservas/api/v1/marketplace/...`).
-   - Registro / Inicio de sesión y buscador temporal de reservas (`/reservas/buscar`).
+- [x] En **`reservas-backend` ➔ Variables**: actualizadas `APP_URL` y `NEXT_PUBLIC_APP_URL` con `https://<DOMINIO_DE_RESERVAS_FRONTEND>`.
+- [ ] **Protección Anti-DoS BFF ↔ Gateway (Rate Limiter por IP real del visitante):**
+  - En **`api-gateway-auth` (Proyecto Railway 1) ➔ Variables**: configurar `BFF_TRUST_SECRET=["<CLAVE_ALEATORIA_BFF>"]` y `TRUSTED_PROXY_HOPS=1`.
+  - En **`reservas-frontend` (Proyecto Railway 2) ➔ Variables**: configurar `BFF_TRUST_SECRET=<LA_MISMA_CLAVE_ALEATORIA_BFF>` *(sin prefijo `NEXT_PUBLIC_`)* y opcionalmente `BFF_TRUSTED_PROXY_HOPS=1`.
+  - Redesplegar ambos servicios (`api-gateway-auth` y `reservas-frontend`) para activar el aislamiento por IP real en `/auth/login`, `/auth/register` y rutas públicas.
+- [ ] En **`api-gateway-auth` ➔ Variables**: definir si se restringe **`ORIGIN`** (`["https://<DOMINIO_DE_RESERVAS_FRONTEND>"]`) o se mantiene la estrategia actual.
+- [ ] Comprobar extremo a extremo en `https://<DOMINIO_DE_RESERVAS_FRONTEND>` (catálogo público, registro/login y `/reservas/buscar`).

@@ -4,6 +4,7 @@ import { loginSchema, SystemRoleEnum, IUserProfile } from '@reservas/shared';
 import {
   getGatewayBaseUrl,
   getGatewayClientId,
+  getPublicApiHeaders,
   getReservasGatewayUrl,
 } from '@/lib/context-headers';
 
@@ -27,11 +28,12 @@ async function revokeAndFail(
   token: string,
   statusCode: number,
   error: string,
-  message: string
+  message: string,
+  req?: NextRequest
 ): Promise<{ errorResponse: NextResponse }> {
   await fetch(`${getGatewayBaseUrl()}/auth/logout`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'X-Client-Id': getGatewayClientId() },
+    headers: { ...getPublicApiHeaders(req), Authorization: `Bearer ${token}` },
   }).catch(() => {});
   return { errorResponse: jsonError(statusCode, error, message) };
 }
@@ -62,13 +64,14 @@ async function mapGatewayFailure(res: Response): Promise<NextResponse> {
 
 async function authenticateWithGateway(
   email: string,
-  password: string
+  password: string,
+  req: NextRequest
 ): Promise<{ data?: Record<string, unknown>; errorResponse?: NextResponse }> {
   const clientId = getGatewayClientId();
   try {
     const res = await fetch(`${getGatewayBaseUrl()}/auth/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId },
+      headers: getPublicApiHeaders(req),
       body: JSON.stringify({ email, password, client_id: clientId }),
     });
     if (!res.ok) return { errorResponse: await mapGatewayFailure(res) };
@@ -129,7 +132,8 @@ function buildGatewayProxyHeaders(identity: GatewayIdentity): Record<string, str
 }
 
 async function resolveDomainProfile(
-  identity: GatewayIdentity
+  identity: GatewayIdentity,
+  req: NextRequest
 ): Promise<{ profile?: IUserProfile; errorResponse?: NextResponse }> {
   const headers = buildGatewayProxyHeaders(identity);
   try {
@@ -139,27 +143,27 @@ async function resolveDomainProfile(
       body: JSON.stringify({ email: identity.email, fullName: identity.fullName }),
       cache: 'no-store',
     });
-    if (syncRes.status === 403) return revokeAndFail(identity.token, 403, 'Forbidden', INACTIVE_ACCOUNT_MSG);
+    if (syncRes.status === 403) return revokeAndFail(identity.token, 403, 'Forbidden', INACTIVE_ACCOUNT_MSG, req);
     if (!syncRes.ok) {
       console.error(`[Login] Fallo en POST /users/sync (${syncRes.status}):`, await syncRes.text());
-      return revokeAndFail(identity.token, 502, 'Bad Gateway', 'Error al sincronizar tu perfil en el servidor. Intente nuevamente.');
+      return revokeAndFail(identity.token, 502, 'Bad Gateway', 'Error al sincronizar tu perfil en el servidor. Intente nuevamente.', req);
     }
 
     const meRes = await fetch(getReservasGatewayUrl('/api/v1/users/me'), {
       headers,
       cache: 'no-store',
     });
-    if (meRes.status === 403) return revokeAndFail(identity.token, 403, 'Forbidden', INACTIVE_ACCOUNT_MSG);
+    if (meRes.status === 403) return revokeAndFail(identity.token, 403, 'Forbidden', INACTIVE_ACCOUNT_MSG, req);
     if (!meRes.ok) {
       console.error(`[Login] Fallo en GET /users/me (${meRes.status}):`, await meRes.text());
-      return revokeAndFail(identity.token, 502, 'Bad Gateway', 'No fue posible recuperar el rol y permisos de tu cuenta. Intente nuevamente.');
+      return revokeAndFail(identity.token, 502, 'Bad Gateway', 'No fue posible recuperar el rol y permisos de tu cuenta. Intente nuevamente.', req);
     }
 
     const profile = (await meRes.json()) as IUserProfile;
     const isOrphanStaff =
       profile.systemRole === SystemRoleEnum.STAFF && (!profile.staffAssignments || profile.staffAssignments.length === 0);
     if (profile.isActive === false || isOrphanStaff) {
-      return revokeAndFail(identity.token, 403, 'Forbidden', INACTIVE_ACCOUNT_MSG);
+      return revokeAndFail(identity.token, 403, 'Forbidden', INACTIVE_ACCOUNT_MSG, req);
     }
 
     return { profile };
@@ -169,7 +173,8 @@ async function resolveDomainProfile(
       identity.token,
       503,
       'Service Unavailable',
-      'El servidor principal de ReservasManager no está disponible. Intente en unos instantes.'
+      'El servidor principal de ReservasManager no está disponible. Intente en unos instantes.',
+      req
     );
   }
 }
@@ -182,13 +187,13 @@ export async function POST(req: NextRequest) {
     }
 
     const { email, password } = validation.data;
-    const authResult = await authenticateWithGateway(email, password);
+    const authResult = await authenticateWithGateway(email, password, req);
     if (authResult.errorResponse || !authResult.data) return authResult.errorResponse!;
 
     const identityResult = extractGatewayIdentity(authResult.data, email);
     if (identityResult.errorResponse || !identityResult.identity) return identityResult.errorResponse!;
 
-    const profileResult = await resolveDomainProfile(identityResult.identity);
+    const profileResult = await resolveDomainProfile(identityResult.identity, req);
     if (profileResult.errorResponse || !profileResult.profile) return profileResult.errorResponse!;
 
     const cookieStore = cookies();

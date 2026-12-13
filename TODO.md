@@ -9,11 +9,13 @@
 - [ ] **Rol `WAITER` — Comandas por mesa en el Plano de Sala 2D *(Fases posteriores)*:**
   - [ ] Al seleccionar cada mesa en el plano 2D (`/hostess/sala`), mostrar el detalle de lo que ha pedido cada una (comandas / consumo activo).
 
-## 📋 Checklist Pre-Producción (Railway)
-- [ ] **Git Flow (`saas/PLAN.md` A.6):** Inicializar repositorio `.git` y configurar ramas `main` / `dev` antes del despliegue.
-- [ ] **Empaquetado Railway (`Dockerfile` / `railway.toml`):** Configurar despliegue de Backend NestJS (Proyecto 1 Core) y Frontend Next.js (Proyecto 2 Frontends).
-- [ ] **Variables de Entorno en Producción:** Configurar `DATABASE_URL` (BD lógica `reservas_manager_db`), `REDIS_URL` / `REDIS_DB=0`, `GATEWAY_URL`, entrada de `MICROSERVICES` en `api-gateway-auth` (`*.railway.internal:4000`) y `NEXT_PUBLIC_APP_URL` en el Backend (`review-delayed.worker.ts`).
-- [ ] **Consumidor de Cola 24h (`review-dispatch:delayed`):** Añadir worker/scheduler que lea la cola diferida en Redis e invoque `ReviewDelayedWorker.process(job)` automáticamente en producción.
+## 📋 Checklist Pre-Producción y Demos (Railway)
+- [ ] **Envío Real de Correos Transaccionales vía Resend (`MailService`):** Conectar [`apps/backend/src/modules/mail/mail.service.ts`](apps/backend/src/modules/mail/mail.service.ts) (`sendReservationConfirmation` y `sendReviewInvitation`) a la API HTTPS de Resend (`POST https://api.resend.com/emails`) usando `RESEND_API_KEY` y `MAIL_FROM` (manteniendo fallback a log en local/test).
+- [ ] **Consumidor de Cola 24h (`review-dispatch:delayed`):** Añadir worker/scheduler en [`review-queue.module.ts`](apps/backend/src/jobs/review-queue.module.ts) que lea periódicamente los jobs vencidos en Redis e invoque `ReviewDelayedWorker.process(job)` automáticamente en producción.
+- [ ] **Limpieza de Datos Demo Pre-Lanzamiento (`debug/clean_prod_demo.ts`):** Antes de abrir a clientes reales, ejecutar `clean_prod_demo.ts` para borrar los 11 usuarios demo del Gateway (Par 1) y el `TRUNCATE` en `reservas_manager_db` (Par 2).
+
+## 📅 2026-12-13 — [COMPLETADO] Carga de Datos Sintéticos de Demo en Producción (Railway)
+- [x] **Ejecución exitosa de [`debug/seed_prod_demo.ts`](debug/seed_prod_demo.ts) (`0` errores / `0` bloqueos `429`):** Creados en `https://reservas-frontend-production.up.railway.app` la ciudad `Caracas`, 2 restaurantes completos (*La Trattoria Bella Vista* y *Asador & Brasas El Hatillo*, con 14 turnos semanales, 2 zonas y 6 mesas 2D cada uno), 11 cuentas de usuario (2 `RESTAURANT_ADMIN`, 2 `HOSTESS`, 2 `WAITER`, 5 `CUSTOMER` incluyendo `panchobravo890@gmail.com`), 6 reservas (`3` con check-in `ATTENDED` encolando `reviewJobScheduled: true` en Redis + `2` reseñas verificadas) y manifiesto persistido en [`debug/prod_demo_manifest.json`](debug/prod_demo_manifest.json).
 
 ## 📅 2026-12-06 — [COMPLETADO] `HealthService` unificado a `REDIS_URL` y Guía `paso_prod.md`
 - [x] **Soporte directo de `REDIS_URL` en HealthCheck:** Creado [`health.service.spec.ts`](apps/backend/src/modules/health/health.service.spec.ts) y actualizado [`health.service.ts`](apps/backend/src/modules/health/health.service.ts) (`createRedisClient` priorizando `REDIS_URL` con fallback a `REDIS_HOST`/`REDIS_PORT`, más `clearTimeout` limpio en `checkPostgres`; `24/24` suites, `142/142` tests + `tsc --noEmit` sin errores).

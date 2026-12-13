@@ -28,6 +28,8 @@ describe('context-headers & Gateway BFF helpers', () => {
     delete process.env.GATEWAY_URL;
     delete process.env.NEXT_PUBLIC_GATEWAY_URL;
     delete process.env.GATEWAY_CLIENT_ID;
+    delete process.env.BFF_TRUST_SECRET;
+    delete process.env.BFF_TRUSTED_PROXY_HOPS;
     process.env.INTERNAL_API_KEY = 'secret-that-must-not-be-sent';
   });
 
@@ -99,5 +101,80 @@ describe('context-headers & Gateway BFF helpers', () => {
     expect(headers['X-User-Id']).toBeUndefined();
     expect(headers['X-User-Role']).toBeUndefined();
     expect(headers['X-Staff-Role']).toBeUndefined();
+  });
+
+  it('debe inyectar X-Bff-Trust-Secret y X-Forwarded-Client-Ip tomando la IP desde la derecha (hops=1 por defecto)', () => {
+    process.env.BFF_TRUST_SECRET = 'secret-bff-123';
+
+    const req = new NextRequest('http://localhost:3000/api/auth/login', {
+      headers: {
+        'x-forwarded-for': '1.1.1.1, 198.51.100.50',
+      },
+    });
+
+    const headers = getPublicApiHeaders(req);
+
+    expect(headers['X-Bff-Trust-Secret']).toBe('secret-bff-123');
+    expect(headers['X-Forwarded-Client-Ip']).toBe('198.51.100.50');
+  });
+
+  it('debe respetar BFF_TRUSTED_PROXY_HOPS=2 extrayendo la IP correcta desde la derecha', () => {
+    process.env.BFF_TRUST_SECRET = 'secret-bff-123';
+    process.env.BFF_TRUSTED_PROXY_HOPS = '2';
+
+    const req = new NextRequest('http://localhost:3000/api/auth/login', {
+      headers: {
+        'x-forwarded-for': '9.9.9.9, 198.51.100.50, 10.0.0.1',
+      },
+    });
+
+    const headers = getPublicApiHeaders(req);
+
+    expect(headers['X-Bff-Trust-Secret']).toBe('secret-bff-123');
+    expect(headers['X-Forwarded-Client-Ip']).toBe('198.51.100.50');
+  });
+
+  it('NO debe inyectar X-Bff-Trust-Secret ni X-Forwarded-Client-Ip cuando BFF_TRUST_SECRET está ausente', () => {
+    const req = new NextRequest('http://localhost:3000/api/auth/login', {
+      headers: {
+        'x-forwarded-for': '198.51.100.50',
+      },
+    });
+
+    const headers = getPublicApiHeaders(req);
+
+    expect(headers['X-Bff-Trust-Secret']).toBeUndefined();
+    expect(headers['X-Forwarded-Client-Ip']).toBeUndefined();
+  });
+
+  it('NO debe inyectar cabeceras BFF cuando la IP extraída es inválida o contiene CRLF', () => {
+    process.env.BFF_TRUST_SECRET = 'secret-bff-123';
+
+    const reqInvalid = new NextRequest('http://localhost:3000/api/auth/login', {
+      headers: {
+        'x-forwarded-for': 'not-an-ip',
+      },
+    });
+    const headersInvalid = getPublicApiHeaders(reqInvalid);
+    expect(headersInvalid['X-Bff-Trust-Secret']).toBeUndefined();
+    expect(headersInvalid['X-Forwarded-Client-Ip']).toBeUndefined();
+
+    const reqRealInvalid = new NextRequest('http://localhost:3000/api/auth/login', {
+      headers: {
+        'x-real-ip': '198.51.100.77',
+      },
+    });
+    const headersRealValid = getPublicApiHeaders(reqRealInvalid);
+    expect(headersRealValid['X-Bff-Trust-Secret']).toBe('secret-bff-123');
+    expect(headersRealValid['X-Forwarded-Client-Ip']).toBe('198.51.100.77');
+
+    const reqWithCRLF = {
+      headers: {
+        get: (name: string) => (name === 'x-real-ip' ? '1.2.3.4\r\nX-Evil: 1' : null),
+      },
+    } as unknown as NextRequest;
+    const reqFallbackRealInvalid = getPublicApiHeaders(reqWithCRLF);
+    expect(reqFallbackRealInvalid['X-Bff-Trust-Secret']).toBeUndefined();
+    expect(reqFallbackRealInvalid['X-Forwarded-Client-Ip']).toBeUndefined();
   });
 });

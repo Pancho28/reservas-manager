@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { NextRequest } from 'next/server';
 import { cookies } from 'next/headers';
 import { IUserProfile } from '@reservas/shared';
@@ -28,6 +29,42 @@ export function getReservasGatewayUrl(apiPath: string): string {
   return `${getGatewayBaseUrl()}/reservas${normalizedPath}`;
 }
 
+function parseValidIp(raw?: string | null): string | null {
+  if (!raw || /[\r\n]/.test(raw)) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  return isIP(trimmed) !== 0 ? trimmed : null;
+}
+
+function getTrustedProxyHops(): number {
+  const parsed = Number.parseInt(process.env.BFF_TRUSTED_PROXY_HOPS || '', 10);
+  if (Number.isNaN(parsed) || parsed < 1) return 1;
+  return parsed;
+}
+
+function extractTrustedClientIp(req?: NextRequest): string | null {
+  if (!req) return null;
+  const xff = req.headers.get('x-forwarded-for');
+  if (xff) {
+    const parts = xff.split(',').map((part) => part.trim()).filter(Boolean);
+    const idx = parts.length - getTrustedProxyHops();
+    if (idx >= 0) {
+      const valid = parseValidIp(parts[idx]);
+      if (valid) return valid;
+    }
+  }
+  return parseValidIp(req.headers.get('x-real-ip'));
+}
+
+function appendBffTrustHeaders(headers: Record<string, string>, req?: NextRequest): void {
+  const secret = process.env.BFF_TRUST_SECRET?.trim();
+  if (!secret) return;
+  const clientIp = extractTrustedClientIp(req);
+  if (!clientIp) return;
+  headers['X-Bff-Trust-Secret'] = secret;
+  headers['X-Forwarded-Client-Ip'] = clientIp;
+}
+
 function appendForwardedHeaders(headers: Record<string, string>, req?: NextRequest): void {
   if (!req) return;
   const forwardedFor = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip');
@@ -46,6 +83,7 @@ export function getPublicApiHeaders(req?: NextRequest): Record<string, string> {
     'X-Client-Id': getGatewayClientId(),
   };
   appendForwardedHeaders(headers, req);
+  appendBffTrustHeaders(headers, req);
   return headers;
 }
 

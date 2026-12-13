@@ -66,10 +66,7 @@ export async function POST(req: NextRequest) {
       const clientId = getGatewayClientId();
       const loginRes = await fetch(`${getGatewayBaseUrl()}/auth/login`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Client-Id': clientId,
-        },
+        headers: getPublicApiHeaders(req),
         body: JSON.stringify({
           email,
           password,

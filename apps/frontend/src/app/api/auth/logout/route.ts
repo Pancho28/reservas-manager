@@ -1,8 +1,8 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { getGatewayBaseUrl, getGatewayClientId } from '@/lib/context-headers';
+import { getGatewayBaseUrl, getPublicApiHeaders } from '@/lib/context-headers';
 
-export async function POST() {
+export async function POST(req: NextRequest) {
   const cookieStore = cookies();
   const sessionToken = cookieStore.get('session_token')?.value;
 
@@ -12,9 +12,8 @@ export async function POST() {
       const response = await fetch(`${getGatewayBaseUrl()}/auth/logout`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
+          ...getPublicApiHeaders(req),
           Authorization: `Bearer ${sessionToken}`,
-          'X-Client-Id': getGatewayClientId(),
         },
       });
 

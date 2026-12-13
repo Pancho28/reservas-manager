@@ -15,21 +15,26 @@ jest.mock('next/headers', () => ({
 
 describe('POST /api/auth/login (Categorización de Errores y Roles)', () => {
   const originalFetch = global.fetch;
+  const originalEnv = process.env;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    process.env = { ...originalEnv };
+    delete process.env.BFF_TRUST_SECRET;
+    delete process.env.BFF_TRUSTED_PROXY_HOPS;
     jest.spyOn(console, 'error').mockImplementation(() => {});
   });
 
   afterEach(() => {
     global.fetch = originalFetch;
+    process.env = originalEnv;
     jest.restoreAllMocks();
   });
 
-  function buildRequest(body: Record<string, unknown>): NextRequest {
+  function buildRequest(body: Record<string, unknown>, extraHeaders: Record<string, string> = {}): NextRequest {
     return new NextRequest('http://localhost:3000/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...extraHeaders },
       body: JSON.stringify(body),
     });
   }
@@ -175,6 +180,29 @@ describe('POST /api/auth/login (Categorización de Errores y Roles)', () => {
     expect(syncHeaders['X-Internal-Api-Key']).toBeUndefined();
     expect(syncHeaders['X-User-Id']).toBeUndefined();
     expect(syncHeaders['X-User-Role']).toBeUndefined();
+  });
+
+  it('debe propagar X-Bff-Trust-Secret y X-Forwarded-Client-Ip hacia /auth/login en el Gateway', async () => {
+    process.env.BFF_TRUST_SECRET = 'bff-login-secret';
+
+    global.fetch = jest.fn().mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: async () => ({ detail: 'Invalid credentials [E-08]' }),
+    });
+
+    await POST(
+      buildRequest(
+        { email: 'user@mail.com', password: 'Password123' },
+        { 'x-forwarded-for': '1.1.1.1, 203.0.113.42' }
+      )
+    );
+
+    const fetchCalls = (global.fetch as jest.Mock).mock.calls;
+    expect(fetchCalls[0][0]).toBe('http://localhost:8000/auth/login');
+    const loginHeaders = fetchCalls[0][1].headers as Record<string, string>;
+    expect(loginHeaders['X-Bff-Trust-Secret']).toBe('bff-login-secret');
+    expect(loginHeaders['X-Forwarded-Client-Ip']).toBe('203.0.113.42');
   });
 });
 
